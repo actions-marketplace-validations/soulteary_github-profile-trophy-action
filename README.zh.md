@@ -15,6 +15,27 @@
 
 本 Action 使用 Go 版本的 `github-profile-trophy` 服务，从 GitHub Releases 下载预编译的二进制文件，通过 CLI 调用生成奖杯卡片。
 
+## 令牌配置
+
+创建个人访问令牌（classic）：公开仓库统计选择 `public_repo` 和 `read:user`；需要包含私有仓库时，用 `repo` 替代 `public_repo`（该权限也包含仓库写权限）。设置有效期，过期后更新 Secret。
+
+在运行工作流的仓库中，打开 **Settings → Secrets and variables → Actions**，创建名为 `PROFILE_STATS_TOKEN` 的仓库 Secret，填入令牌，并按下面的示例传入 `token`。默认 `GITHUB_TOKEN` 的权限限于工作流所在仓库，读取跨仓库的个人统计时可能失败。保留 `contents: write` 用于提交生成图片；检出和推送仍使用默认令牌。
+
+### 排查：`Resource not accessible by integration`
+
+如果生成卡片时报错 `Failed to fetch user data: GitHub repository query failed: Resource not accessible by integration`，请检查统计步骤使用的令牌：
+
+1. 在 [个人访问令牌页面](https://github.com/settings/tokens) 创建 classic 类型的 PAT，使用上文公开统计的权限配置。这一配置解决了[用户反馈的问题](https://github.com/soulteary/github-profile-trophy/issues/1#issuecomment-6110141543)，并不代表它是所有查询所需的最小权限。
+2. 在运行工作流的仓库中，将令牌保存为 `PROFILE_STATS_TOKEN`，并确认令牌没有过期或被撤销。
+3. 在**每个**奖杯生成步骤中设置 `token: ${{ secrets.PROFILE_STATS_TOKEN }}`；分别生成浅色和深色卡片时，两个步骤都需要配置。
+4. 进入 **Actions → 选择工作流 → Run workflow**，重新运行。
+
+如果没有传入 `token`，或引用的 Secret 为空，Action 会回退到 `github.token`（自动生成的 `GITHUB_TOKEN`）。请检查 Secret 名称和工作流是否能读取它；来自 fork 的拉取请求触发工作流时，仓库 Secret 不会传入。
+
+将工作流 `permissions` 增加为 `contents: write`，不会让 `GITHUB_TOKEN` 获得其他仓库的访问权限。该权限用于在工作流所在仓库提交和推送 SVG。检出代码继续使用默认令牌，PAT 只传给奖杯 Action 的 `token` 输入。参见 GitHub 的 [GITHUB_TOKEN 说明](https://docs.github.com/en/actions/concepts/security/github_token)。
+
+令牌权限错误与 GraphQL 查询或渲染问题需要分别排查。如果有效 PAT 仍然报错，请检查目标资源的访问权限和组织的令牌策略，并在反馈中提供错误信息、Action 与二进制版本，不要提供令牌内容。
+
 ## 快速开始
 
 ```yaml
@@ -36,11 +57,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Generate trophy card
-        uses: soulteary/github-profile-trophy-action@v1.0.0
+        uses: soulteary/github-profile-trophy-action@v1
         with:
           options: 'username=${{ github.repository_owner }}&theme=gruvbox&column=7&margin-w=15&margin-h=15'
           path: profile/trophy.svg
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.PROFILE_STATS_TOKEN }}
 
       - name: Commit trophy card
         run: |
@@ -65,8 +86,8 @@ jobs:
 
 - `options`: 奖杯卡片选项，可以是查询字符串格式 (`key=value&...`) 或 JSON 格式。如果省略 `username`，Action 会使用仓库所有者。
 - `path`: SVG 文件的输出路径。默认为 `profile/trophy.svg`。
-- `token`: GitHub token (PAT 或 `GITHUB_TOKEN`)。对于私有仓库统计，请使用具有 `repo` 和 `read:user` 权限的 [PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)。
-- `version`: 要使用的 github-profile-trophy 二进制文件版本（例如：`v1.0.0`）。默认为 `v1.0.0`。使用 `latest` 获取最新版本。
+- `token`: 用于跨仓库统计的个人访问令牌，示例使用 `${{ secrets.PROFILE_STATS_TOKEN }}`。参见上方令牌配置。
+- `version`: 要使用的 github-profile-trophy 二进制文件版本（例如：`v1.1.1`）。默认为 `v1.1.1`。使用 `latest` 获取最新版本。
 - `repo`: GitHub 仓库，格式为 `owner/repo`。默认为 `soulteary/github-profile-trophy`。
 
 ## 输出参数
@@ -94,11 +115,11 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ![基础奖杯](.github/assets/trophy-basic.svg)
@@ -107,11 +128,11 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&theme=onedark'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ![主题奖杯](.github/assets/trophy-themed.svg)
@@ -120,11 +141,11 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&title=Stars,Followers'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ![按标题过滤](.github/assets/trophy-filtered-titles.svg)
@@ -133,11 +154,11 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&rank=S,AAA'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ![按等级过滤](.github/assets/trophy-filtered-ranks.svg)
@@ -146,11 +167,11 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&column=3&row=2&margin-w=15&margin-h=15'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ![自定义布局](.github/assets/trophy-custom-layout.svg)
@@ -159,34 +180,34 @@ jobs:
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&theme=gruvbox&no-bg=true&no-frame=true'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ### JSON 选项
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: '{"username":"${{ github.repository_owner }}","theme":"gruvbox","column":7,"margin-w":15,"margin-h":15}'
     path: .github/assets/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
 ```
 
 ### 指定版本
 
 ```yaml
 - name: Generate trophy card
-  uses: soulteary/github-profile-trophy-action@v1.0.0
+  uses: soulteary/github-profile-trophy-action@v1
   with:
     options: 'username=${{ github.repository_owner }}&theme=gruvbox'
     path: profile/trophy.svg
-    token: ${{ secrets.GITHUB_TOKEN }}
-    version: v1.0.0  # 使用指定版本
+    token: ${{ secrets.PROFILE_STATS_TOKEN }}
+    version: v1.1.1  # 使用指定版本
     # version: latest  # 或使用最新版本
 ```
 

@@ -7,17 +7,20 @@ inputs:
     required: false
     default: ""
   path:
-    description: Output path for SVG file (relative path; include filename with .svg).
+    description: >-
+      Output path for the SVG file. Must be relative to the workspace and stay
+      inside it: absolute paths, paths climbing out with "..", and paths
+      containing a line break are rejected. Include the filename, ending .svg.
     required: false
     default: ""
   token:
-    description: GitHub token (PAT or GITHUB_TOKEN).
+    description: GitHub token for profile statistics. Use a dedicated PAT for cross-repository statistics; omitted or empty values fall back to the repository-scoped GITHUB_TOKEN.
     required: false
     default: ""
   version:
-    description: Version of github-profile-trophy binary to use (e.g., v1.0.0). Defaults to latest.
+    description: Version of the github-profile-trophy binary to use (e.g., v1.1.1). Defaults to the pinned release below, so an upstream release cannot change this action's behaviour; set it to "latest" to always resolve the newest upstream release.
     required: false
-    default: "v1.0.0"
+    default: "v1.1.1"
   repo:
     description: GitHub repository in format owner/repo. Defaults to soulteary/github-profile-trophy.
     required: false
@@ -25,10 +28,12 @@ inputs:
 outputs:
   path:
     description: Path where the SVG file was written.
+    value: ${{ steps.generate.outputs.path }}
 runs:
   using: composite
   steps:
     - name: Generate trophy card
+      id: generate
       run: bash "${{ github.action_path }}/index.sh"
       shell: bash
       env:
